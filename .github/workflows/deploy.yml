@@ -33,4 +33,4 @@ jobs:
           port: 22
           source: "public/*"
           target: "/var/www/student_user_01"
-          strip_components: 1
+          debug: true
