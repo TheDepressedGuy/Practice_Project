@@ -16,6 +16,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Verify Firebase service account secret
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PRACTICE_PROJECT_46BD5 }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Missing repository secret FIREBASE_SERVICE_ACCOUNT_PRACTICE_PROJECT_46BD5"
+            exit 1
+          fi
+
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
@@ -24,13 +33,41 @@ jobs:
           projectId: practice-project-46bd5
           channelId: live
 
+      - name: Verify VM SSH configuration
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_SSH_PASSPHRASE: ${{ secrets.VM_SSH_PASSPHRASE }}
+        run: |
+          if [ -z "$VM_HOST" ] || [ -z "$VM_USER" ] || [ -z "$VM_SSH_KEY" ]; then
+            echo "::error::Set the VM_HOST, VM_USER, and VM_SSH_KEY repository secrets."
+            exit 1
+          fi
+
+          key_file=$(mktemp)
+          trap 'rm -f "$key_file"' EXIT
+          chmod 600 "$key_file"
+          printf '%s' "$VM_SSH_KEY" > "$key_file"
+
+          if ! ssh-keygen -y -P "$VM_SSH_PASSPHRASE" -f "$key_file" >/dev/null 2>&1; then
+            echo "::error::VM_SSH_KEY is not a readable private key. Use the private key (not its .pub file); if encrypted, set VM_SSH_PASSPHRASE."
+            exit 1
+          fi
+
+          if ! timeout 10 bash -c 'cat < /dev/null > "/dev/tcp/$1/22"' _ "$VM_HOST"; then
+            echo "::error::Cannot reach $VM_HOST on TCP port 22. Check VM_HOST, VM status, SSH service, and cloud/network firewall rules."
+            exit 1
+          fi
+
       - name: Deploy to /var/www/ via SSH
         uses: appleboy/scp-action@v1
         with:
           host: ${{ secrets.VM_HOST }}
           username: ${{ secrets.VM_USER }}
           key: ${{ secrets.VM_SSH_KEY }}
+          passphrase: ${{ secrets.VM_SSH_PASSPHRASE }}
           port: 22
           source: "public/*"
           target: "/var/www/student_user_01"
-          debug: true
+          strip_components: 1
